@@ -487,6 +487,11 @@ test('combined change graph pairs measures while selection and sex remain shared
   await page.keyboard.press('Space');
   await expect(page.locator('.summary-line')).toHaveCount(3);
   await expect(page).toHaveURL(/age=65/);
+  await expect(page.locator('label[data-code="USA"] .option-value')).toHaveText('0.1');
+  await page.getByRole('button', { name: 'View data', exact: true }).click();
+  await expect(page.locator('#table-caption')).toContainText('remaining life expectancy at age 65');
+  await expect(page.locator('#table-caption')).not.toContainText('at birth');
+  await page.keyboard.press('Escape');
   await page.getByRole('radio', { name: 'Both', exact: true }).focus();
   await page.keyboard.press('Space');
   await expect(page.locator('.summary-line')).toHaveCount(6);
@@ -497,6 +502,9 @@ test('combined change graph pairs measures while selection and sex remain shared
   await expect(page.locator('.summary-line')).toHaveCount(4);
   await page.getByRole('button', { name: 'View data', exact: true }).click();
   await expect(page.locator('#chart-data')).toContainText('World · Age 65');
+  await expect(page.locator('#table-caption')).toContainText(
+    'at birth and remaining life expectancy at age 65',
+  );
 });
 
 test('touching endpoint labels toggles highlighting without pinning year values', async ({

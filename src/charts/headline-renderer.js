@@ -14,8 +14,8 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
-import { chartConfig } from './headline-config.js';
-import { isReference, tooltipEntries } from './headline-state.js';
+import { chartConfig, tableMeasure } from './headline-config.js';
+import { isReference, plottedValue, tooltipEntries } from './headline-state.js';
 
 const format = (value) => (value == null ? '—' : value.toFixed(2));
 
@@ -249,6 +249,7 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
       }
     });
     createTooltip({
+      showAnnual: view.showAnnual,
       svg,
       series,
       summary,
@@ -265,6 +266,7 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
   }
 
   function createTooltip({
+    showAnnual,
     svg,
     series,
     summary,
@@ -278,6 +280,7 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
     interaction,
     drawEndpointLabels,
   }) {
+    const getValue = (row) => plottedValue(row, config.change, showAnnual);
     const tooltip = d3.select(container).append('div').attr('id', 'tooltip').attr('hidden', true);
     const guide = svg
       .append('line')
@@ -358,8 +361,13 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
             );
         }
       }
-      const availableEntries = entries.filter((item) => item.row?.value != null);
-      const visibleEntries = tooltipEntries(entries, { pinned: pin, pointerY: py, valueY: y });
+      const availableEntries = entries.filter((item) => getValue(item.row) != null);
+      const visibleEntries = tooltipEntries(entries, {
+        pinned: pin,
+        pointerY: py,
+        valueY: y,
+        getValue,
+      });
       addRows(visibleEntries);
       if (visibleEntries.length < availableEntries.length) {
         tooltip
@@ -463,15 +471,24 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
       const available = endpointCandidates.filter(
         (item) =>
           !interaction.labelPointer ||
-          summary.get(item.id).get(interaction.labelPointer.year)?.value != null ||
+          plottedValue(
+            summary.get(item.id).get(interaction.labelPointer.year),
+            config.change,
+            showAnnual,
+          ) != null ||
           sameLocation(item.id, active),
       );
       const priority = (item) => isReference(item) || sameLocation(item.id, active);
       const distance = (item) =>
         interaction.labelPointer
           ? Math.abs(
-              y(summary.get(item.id).get(interaction.labelPointer.year)?.value ?? item.last.value) -
-                interaction.labelPointer.y,
+              y(
+                plottedValue(
+                  summary.get(item.id).get(interaction.labelPointer.year),
+                  config.change,
+                  showAnnual,
+                ) ?? item.last.value,
+              ) - interaction.labelPointer.y,
             )
           : -item.last.value;
       const references = available.filter(priority);
@@ -641,7 +658,7 @@ export function createTableView(names, config = chartConfig({})) {
     }
     document.getElementById('values').replaceChildren(fragment);
     document.getElementById('table-caption').textContent =
-      `${state.sex === 'female' ? 'Female' : 'Male'} ${config.measure.toLowerCase()}, ${config.change ? 'annual / trailing ten-year mean (years per year)' : 'in years'}`;
+      `${state.sex === 'female' ? 'Female' : 'Male'} ${tableMeasure(config, state.ageView).toLowerCase()}, ${config.change ? 'annual / trailing ten-year mean (years per year)' : 'in years'}`;
     renderedVersion = version;
   }
   return {

@@ -229,15 +229,23 @@ export function visibleData(state, model) {
   return { rows, available, plotStart, plotEnd, showAnnual: state.showAnnual };
 }
 
-export function tooltipEntries(entries, { pinned, pointerY, valueY, limit = 10 }) {
+export function plottedValue(row, change, showAnnual) {
+  return change && !showAnnual ? row?.smooth_value : row?.value;
+}
+
+export function tooltipEntries(
+  entries,
+  { pinned, pointerY, valueY, limit = 10, getValue = (row) => row?.value },
+) {
   // Preserve the currently agreed behavior: missing values are omitted even when pinned.
-  const available = entries.filter((item) => item.row?.value != null);
+  const available = entries.filter((item) => getValue(item.row) != null);
   if (pinned || available.length <= limit) return available;
   const references = available.filter(isReference);
   const nearby = available
     .filter((item) => !isReference(item))
     .sort(
-      (a, b) => Math.abs(valueY(a.row.value) - pointerY) - Math.abs(valueY(b.row.value) - pointerY),
+      (a, b) =>
+        Math.abs(valueY(getValue(a.row)) - pointerY) - Math.abs(valueY(getValue(b.row)) - pointerY),
     );
   const ids = new Set(
     [...references, ...nearby.slice(0, Math.max(0, limit - references.length))].map(

@@ -76,17 +76,17 @@ def main(age=0):
     html = assets['index.html'].decode('utf-8')
     start = html.index('<section', html.index('id="methodology"') - 40)
     end = html.index('</section>', start) + len('</section>')
-    html = html[:start] + '''<section id="methodology" role="tabpanel" aria-labelledby="tab-methodology" hidden>
-    <p>Both measures are shown together: solid lines for life expectancy at birth, dashed lines for remaining life expectancy at age 65. Each location has the same color for both measures.</p>
-    <p>Dots show the change from the previous calendar year. Lines show the trailing mean of ten consecutive annual changes, ending in the plotted year. Both are measured in years of life expectancy gained or lost per year.</p>
+    html = html[:start] + '''<section id="methodology" role="tabpanel" aria-labelledby="tab-methodology" hidden tabindex="0">
+    <p>You can compare both measures or show one age at a time: solid lines for life expectancy at birth, dashed lines for remaining life expectancy at age 65. Each location has the same color for both measures.</p>
+    <p>Optional dots show the change from the previous calendar year. Lines show the trailing mean of ten consecutive annual changes, ending in the plotted year. Both are measured in years of life expectancy gained or lost per year.</p>
     <p>A missing observation breaks the annual comparison. The ten-year mean requires all eleven annual life-expectancy observations; no gaps are interpolated. A decade mean of 0.2 means an average gain of 0.2 years per year, or two years over that decade.</p>
     <p>Percentile changes track changes in the population-weighted life-expectancy threshold, not a fixed group of people or countries. Countries determining the threshold and population weights can change each year. Birth percentiles use sex-specific total population; age-65 percentiles use the selected sex’s population aged 65 and over.</p>
-    <p>Best practice is calculated first for each year, then differenced. Its leading country can change. It uses the same eligibility rules as the level chart: total population over one million, at least two eligible locations, and years from 1850. World and regions use source aggregates. Historical coverage is limited before 1950.</p>
+    <p>Best practice is calculated first for each year, then differenced. Its leading country can change. It uses the same eligibility rules as the level chart: total population over one million, at least two eligible locations, and years from 1850. World and regions use source aggregates. Percentiles use the country threshold without interpolation between countries. Historical coverage is limited before 1950. Historical population estimates use present-day borders, which may differ from the territories covered by mortality records.</p>
     </section>''' + html[end:]
     html = re.sub(r'<div class="picker-footer">.*?</div>', '', html, flags=re.S)
     html = re.sub(r'<div id="best-practice-info" popover>.*?</div>', '', html, flags=re.S)
     html = re.sub(r'<p class="chart-note" id="best-practice-note">.*?</p>', '', html, flags=re.S)
-    html = html.replace('<footer class="chart-footer">', """<p class="chart-note change-reading-note">Dots: annual change. Lines: ten-year mean — solid at birth, dashed at age 65. Best practice and World are always shown.</p>
+    html = html.replace('<footer class="chart-footer">', """<p class="chart-note change-reading-note">Optional dots: annual change. Lines: ten-year mean — solid at birth, dashed at age 65. Best practice and World are always shown.</p>
     <p class="chart-note">Best practice: highest life expectancy among countries and territories with more than one million people. Calculated from 1850 when at least two eligible locations have data; the leading country may change between years.</p>
     <footer class="chart-footer">""")
     html = html.replace('The Longevity\n              Initiative calculates the Best practice and population-weighted percentile lines.', 'The Longevity Initiative calculates Best practice and the changes shown here.')

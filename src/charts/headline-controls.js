@@ -324,12 +324,13 @@ export function mountControls({ model, getState, update, onTableOpen }) {
     for (const label of countryList.querySelectorAll('label')) {
       const code = label.dataset.code;
       const value = label.querySelector('.option-value');
-      const endValue = endValues.get(code);
+      const series = data.combined_ages && state.ageView === '65' ? `${code}@65` : code;
+      const endValue = endValues.get(series);
       value.textContent = endValue == null ? '—' : endValue.toFixed(1);
       value.title =
         endValue == null
           ? `No data for ${view.plotEnd}`
-          : `${view.plotEnd}: ${endValue.toFixed(1)} years`;
+          : `${view.plotEnd}: ${endValue.toFixed(1)} ${data.measure === 'annual_change' ? 'years per year' : 'years'}`;
     }
   }
   return { render };

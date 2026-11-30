@@ -6,6 +6,7 @@ export function chartConfig(data) {
   const change = data.measure === 'annual_change';
   return {
     change,
+    combinedAges: Boolean(data.combined_ages),
     age,
     title: data.combined_ages
       ? 'Change in life expectancy'
@@ -32,4 +33,15 @@ export function chartConfig(data) {
         ? 'headline-age65-lines'
         : 'headline-lines',
   };
+}
+
+export function tableMeasure(config, ageView) {
+  if (!config.combinedAges) return config.measure;
+  const measure =
+    ageView === '65'
+      ? 'remaining life expectancy at age 65'
+      : ageView === '0'
+        ? 'life expectancy at birth'
+        : 'life expectancy at birth and remaining life expectancy at age 65';
+  return `Annual change in ${measure}`;
 }

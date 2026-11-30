@@ -1008,9 +1008,11 @@ thead {
 .chart-expand-controls {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 4px;
+  margin-bottom: -20px;
 }
 #expand-chart {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   line-height: 1;
