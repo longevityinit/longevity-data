@@ -27,6 +27,20 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
     { id: 'OWID_WRL', name: 'World life expectancy', color: '#2680ff' },
   ];
   function lineStyle(code) {
+    if (model.data.combined_ages) {
+      const age65 = code.endsWith('@65');
+      const base = age65 ? code.slice(0, -3) : code;
+      const style = baseStyle(base);
+      return {
+        ...style,
+        id: code,
+        name: `${style.name.replace('World life expectancy', 'World')} · ${age65 ? 'Age 65' : 'Birth'}`,
+        dash: age65 ? '6 3' : null,
+      };
+    }
+    return baseStyle(code);
+  }
+  function baseStyle(code) {
     const reference = referenceSeries.find((item) => item.id === code);
     if (reference) return reference;
     const percentileColors = { p10: '#65a65b', p25: '#468d40', p75: '#2c6d2f', p90: '#194d23' };
@@ -55,9 +69,13 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
   function draw({ view, series, grouped, summary }) {
     const { available, plotStart, plotEnd } = view;
     const years = d3.range(plotStart, plotEnd + 1);
-    const interaction = { hoveredSeries: null, labelPointer: null };
+    const interaction = { hoveredSeries: null, tappedSeries: null, labelPointer: null };
     const width = Math.max(280, container.clientWidth),
-      height = width < 600 ? 350 : 480;
+      height = container.closest('#expanded-chart[open]')
+        ? Math.max(350, window.innerHeight - 260)
+        : width < 600
+          ? 350
+          : 480;
     const mobile = width < 600;
     const margin = { left: 64, right: mobile ? 128 : 175, top: 24, bottom: 35 };
     const rangeEditor = document.querySelector('.range-editor');
@@ -68,13 +86,25 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
       .scaleLinear()
       .domain([plotStart, plotEnd])
       .range([margin.left, width - margin.right]);
-    const [lowestValue, highestValue] = d3.extent(available, (row) => row.value);
-    const valuePadding = Math.max(2, (highestValue - lowestValue) * 0.05);
+    const [lowestValue, highestValue] = d3.extent(
+      available.flatMap((row) =>
+        config.change
+          ? (view.showAnnual ? [row.value, row.smooth_value] : [row.smooth_value]).filter(
+              (v) => v != null,
+            )
+          : [row.value],
+      ),
+    );
+    const valuePadding = Math.max(config.change ? 0.1 : 2, (highestValue - lowestValue) * 0.05);
     const y = d3
       .scaleLinear()
       .domain([
-        Math.max(0, Math.floor((lowestValue - valuePadding) / 5) * 5),
-        Math.ceil((highestValue + valuePadding) / 5) * 5,
+        config.change
+          ? Math.min(0, lowestValue) - valuePadding
+          : Math.max(0, Math.floor((lowestValue - valuePadding) / 5) * 5),
+        config.change
+          ? Math.max(0, highestValue) + valuePadding
+          : Math.ceil((highestValue + valuePadding) / 5) * 5,
       ])
       .range([height - margin.bottom, margin.top]);
     container.replaceChildren();
@@ -92,7 +122,9 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
         d3
           .axisLeft(y)
           .ticks(6)
-          .tickFormat((value) => (value === 0 ? '' : d3.format('d')(value)))
+          .tickFormat((value) =>
+            value === 0 && !config.change ? '' : d3.format(config.change ? '~g' : 'd')(value),
+          )
           .tickSize(-(width - margin.left - margin.right)),
       )
       .call((g) => g.select('.domain').remove())
@@ -130,21 +162,49 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
         .attr('stroke-width', 1.5)
         .attr('stroke-dasharray', '1 5')
         .attr('stroke-linecap', 'round')
-        .append('title')
-        .text('1950: broader country coverage begins');
+        .attr('aria-label', '1950: broader country coverage begins');
+    if (config.change) {
+      svg
+        .append('line')
+        .attr('class', 'zero-reference')
+        .attr('x1', margin.left)
+        .attr('x2', width - margin.right)
+        .attr('y1', y(0))
+        .attr('y2', y(0))
+        .attr('stroke', '#75808a');
+    }
     const line = d3
       .line()
-      .defined((r) => r.value != null)
+      .defined((r) => (config.change ? r.smooth_value : r.value) != null)
       .x((r) => x(r.year))
-      .y((r) => y(r.value));
+      .y((r) => y(config.change ? r.smooth_value : r.value));
     function points(values) {
       const byYear = new Map(values.map((r) => [r.year, r]));
       return years.map((year) => byYear.get(year) || { year, value: null });
     }
     for (const item of series) {
+      if (config.change && view.showAnnual) {
+        svg
+          .append('g')
+          .attr('data-series', item.id)
+          .attr('class', 'annual-points')
+          .selectAll('circle')
+          .data(
+            (grouped.get(item.id) || []).filter(
+              (r) => r.annual_value != null && r.year >= plotStart && r.year <= plotEnd,
+            ),
+          )
+          .join('circle')
+          .attr('cx', (r) => x(r.year))
+          .attr('cy', (r) => y(r.annual_value))
+          .attr('r', 2.2)
+          .attr('fill', item.color)
+          .attr('opacity', 0.45);
+      }
       svg
         .append('path')
         .attr('class', 'summary-line')
+        .attr('aria-label', item.name)
         .attr('data-series', item.id)
         .datum(points(grouped.get(item.id) || []))
         .attr('d', line)
@@ -161,11 +221,10 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
         .on('pointerleave', () => {
           interaction.hoveredSeries = null;
           updateHighlight();
-        })
-        .append('title')
-        .text(item.name);
+        });
     }
     const labels = createLabels({
+      showAnnual: view.showAnnual,
       svg,
       series,
       grouped,
@@ -183,6 +242,12 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
     });
     const { drawEndpointLabels, updateHighlight } = labels;
     updateHighlight();
+    d3.select(window).on('pointerdown.headlineHighlight', (event) => {
+      if (!container.contains(event.target) && interaction.tappedSeries) {
+        interaction.tappedSeries = null;
+        updateHighlight();
+      }
+    });
     createTooltip({
       svg,
       series,
@@ -230,7 +295,7 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
       tooltip.attr('hidden', true).classed('is-pinned', false);
       guide.attr('visibility', 'hidden');
       interaction.labelPointer = null;
-      drawEndpointLabels(interaction.hoveredSeries);
+      drawEndpointLabels(interaction.tappedSeries || interaction.hoveredSeries);
     }
     function showTooltip(event, pin = false) {
       if (pinned && !pin) return;
@@ -249,7 +314,7 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
       const year = Math.max(plotStart, Math.min(plotEnd, Math.round(x.invert(px))));
       guide.attr('x1', x(year)).attr('x2', x(year)).attr('visibility', 'visible');
       interaction.labelPointer = { year, y: py };
-      drawEndpointLabels(interaction.hoveredSeries);
+      drawEndpointLabels(interaction.tappedSeries || interaction.hoveredSeries);
       tooltip
         .attr('hidden', null)
         .classed('is-pinned', pin)
@@ -284,7 +349,13 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
             label
               .append('small')
               .text(item.row.winners.map((id) => names.get(id) || id).join(', '));
-          entry.append('strong').text(`${item.row.value.toFixed(1)} years`);
+          entry
+            .append('strong')
+            .text(
+              config.change
+                ? `${item.row.annual_value.toFixed(2)} / year; 10-year mean: ${format(item.row.smooth_value)}`
+                : `${item.row.value.toFixed(1)} years`,
+            );
         }
       }
       const availableEntries = entries.filter((item) => item.row?.value != null);
@@ -333,6 +404,7 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
   }
 
   function createLabels({
+    showAnnual,
     svg,
     series,
     grouped,
@@ -349,10 +421,21 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
     interaction,
   }) {
     const endpointCandidates = series.flatMap((item) => {
-      const last = (grouped.get(item.id) || [])
-        .filter((r) => r.value != null && r.year >= plotStart && r.year <= plotEnd)
-        .sort((a, b) => a.year - b.year)
-        .at(-1);
+      const visible = (grouped.get(item.id) || [])
+        .filter((r) => r.year >= plotStart && r.year <= plotEnd)
+        .sort((a, b) => a.year - b.year);
+      const smoothed = config.change
+        ? visible
+            .filter((r) => r.smooth_value != null)
+            .map((r) => ({ ...r, value: r.smooth_value }))
+        : [];
+      const last = (
+        config.change && !showAnnual
+          ? smoothed
+          : smoothed.length
+            ? smoothed
+            : visible.filter((r) => r.value != null)
+      ).at(-1);
       if (!last) return [];
       const words = item.name.replace(' (population-weighted)', '').split(' ');
       const lines = [];
@@ -373,14 +456,17 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
     });
     const endpointLayer = svg.append('g');
 
+    const sameLocation = (a, b) =>
+      Boolean(a && b) &&
+      (model.data.combined_ages ? a.replace(/@65$/, '') === b.replace(/@65$/, '') : a === b);
     function visibleEndpointLabels(active) {
       const available = endpointCandidates.filter(
         (item) =>
           !interaction.labelPointer ||
           summary.get(item.id).get(interaction.labelPointer.year)?.value != null ||
-          item.id === active,
+          sameLocation(item.id, active),
       );
-      const priority = (item) => isReference(item) || item.id === active;
+      const priority = (item) => isReference(item) || sameLocation(item.id, active);
       const distance = (item) =>
         interaction.labelPointer
           ? Math.abs(
@@ -438,57 +524,19 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
               interaction.hoveredSeries = null;
               updateHighlight();
             })
-            .on('click', (event) => event.stopPropagation());
+            .on('click', (event, item) => {
+              event.stopPropagation();
+              if (event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents) {
+                interaction.tappedSeries = sameLocation(interaction.tappedSeries, item.id)
+                  ? null
+                  : item.id;
+                interaction.hoveredSeries = null;
+                updateHighlight();
+              }
+            });
           return group;
         });
       labels.attr('data-series', (item) => item.id).attr('aria-label', (item) => item.name);
-      labels.each(function (item) {
-        const group = d3.select(this);
-        const info = group
-          .selectAll('foreignObject')
-          .data(item.id === 'frontier' ? [item] : [])
-          .join('foreignObject')
-          .attr('x', labelX + 72)
-          .attr('y', item.labelY - 13)
-          .attr('width', 26)
-          .attr('height', 26)
-          .on('pointermove', (event) => event.stopPropagation())
-          .on('pointerenter', (event) => event.stopPropagation());
-        info
-          .selectAll('button')
-          .data([item])
-          .join('xhtml:button')
-          .attr('class', 'best-practice-info-button')
-          .attr('type', 'button')
-          .attr('aria-label', 'About Best practice')
-          .attr('popovertarget', 'best-practice-info')
-          .text('')
-          .on('click', function (event) {
-            event.stopPropagation();
-            const popup = document.getElementById('best-practice-info');
-            const box = this.getBoundingClientRect();
-            popup.style.left = `${Math.max(12, Math.min(window.innerWidth - 304, box.right - 288))}px`;
-            popup.style.top = `${Math.max(12, Math.min(window.innerHeight - 160, box.bottom + 8))}px`;
-          });
-        const button = info.select('button');
-        const icon = button
-          .selectAll('svg')
-          .data([item])
-          .join('svg')
-          .attr('viewBox', '0 0 20 20')
-          .attr('aria-hidden', 'true')
-          .attr('fill', 'none')
-          .attr('stroke', 'currentColor')
-          .attr('stroke-width', 1.4);
-        icon
-          .selectAll('circle')
-          .data([item])
-          .join('circle')
-          .attr('cx', 10)
-          .attr('cy', 10)
-          .attr('r', 7.5);
-        icon.selectAll('path').data([item]).join('path').attr('d', 'M10 9v5M10 6v1');
-      });
       labels
         .select('path')
         .attr('data-series', (item) => item.id)
@@ -522,15 +570,17 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
         });
     }
     function updateHighlight() {
-      const selectedSeries = interaction.hoveredSeries;
+      const selectedSeries = interaction.tappedSeries || interaction.hoveredSeries;
       drawEndpointLabels(selectedSeries);
-      svg.selectAll('.summary-line, .line-label').attr('opacity', function () {
-        return !selectedSeries || this.getAttribute('data-series') === selectedSeries ? 1 : 0.15;
+      svg.selectAll('.summary-line, .line-label, .annual-points').attr('opacity', function () {
+        return !selectedSeries || sameLocation(this.getAttribute('data-series'), selectedSeries)
+          ? 1
+          : 0.15;
       });
       svg.selectAll('.summary-line').attr('stroke-width', function () {
         return lineWidth(
           this.getAttribute('data-series'),
-          this.getAttribute('data-series') === selectedSeries,
+          sameLocation(this.getAttribute('data-series'), selectedSeries),
         );
       });
     }
@@ -542,7 +592,9 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
     lineStyle,
     clear() {
       container.replaceChildren();
-      d3.select(window).on('keydown.headlineTooltip', null);
+      d3.select(window)
+        .on('keydown.headlineTooltip', null)
+        .on('pointerdown.headlineHighlight', null);
     },
   };
 }
@@ -576,7 +628,9 @@ export function createTableView(names, config = chartConfig({})) {
           const row = summary.get(item.id).get(year);
           const td = document.createElement('td');
           td.textContent =
-            format(row?.value) +
+            (config.change
+              ? `${format(row?.annual_value)} / ${format(row?.smooth_value)}`
+              : format(row?.value)) +
             (row?.winners?.length
               ? ` (${row.winners.map((code) => names.get(code) || code).join(', ')})`
               : '');
@@ -587,7 +641,7 @@ export function createTableView(names, config = chartConfig({})) {
     }
     document.getElementById('values').replaceChildren(fragment);
     document.getElementById('table-caption').textContent =
-      `${state.sex === 'female' ? 'Female' : 'Male'} ${config.measure.toLowerCase()}, in years`;
+      `${state.sex === 'female' ? 'Female' : 'Male'} ${config.measure.toLowerCase()}, ${config.change ? 'annual / trailing ten-year mean (years per year)' : 'in years'}`;
     renderedVersion = version;
   }
   return {
@@ -596,6 +650,7 @@ export function createTableView(names, config = chartConfig({})) {
       const { state, view } = context;
       version = JSON.stringify([
         state.sex,
+        state.ageView,
         [...state.selectedSeries],
         view.plotStart,
         view.plotEnd,

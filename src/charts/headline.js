@@ -20,7 +20,7 @@ function savedSelection(model, config) {
       const codes = JSON.parse(current);
       return Array.isArray(codes) ? codes : null;
     }
-    if (config.age !== 0) return null;
+    if (config.age !== 0 || config.change) return null;
     const multiple = localStorage.getItem('headline-countries');
     if (multiple !== null) {
       const codes = JSON.parse(multiple);
@@ -93,6 +93,42 @@ async function main() {
       }
     });
 
+    document.getElementById('age-control').hidden = !data.combined_ages;
+    for (const input of document.querySelectorAll('[name="age-view"]')) {
+      input.addEventListener('change', () => update({ type: 'age', value: input.value }));
+    }
+    const expandButton = document.getElementById('expand-chart');
+    const expandedDialog = document.getElementById('expanded-chart');
+    const chartPanel = container.closest('.chart-main');
+    const panelPlaceholder = document.createComment('chart panel');
+    expandButton.addEventListener('click', () => {
+      if (expandedDialog.open) {
+        expandedDialog.close();
+        return;
+      }
+      chartPanel.before(panelPlaceholder);
+      expandedDialog.append(chartPanel);
+      expandButton.setAttribute('aria-label', 'Close expanded graph');
+      expandButton.title = 'Close expanded graph';
+      expandButton.classList.add('is-expanded');
+      expandedDialog.showModal();
+      requestRender();
+    });
+    expandedDialog.addEventListener('close', () => {
+      panelPlaceholder.replaceWith(chartPanel);
+      expandButton.setAttribute('aria-label', 'Expand graph');
+      expandButton.title = 'Expand graph';
+      expandButton.classList.remove('is-expanded');
+      requestRender();
+      expandButton.focus();
+    });
+    const annualControl = document.getElementById('annual-control');
+    annualControl.hidden = !config.change;
+    const annualCheckbox = document.getElementById('show-annual');
+    annualCheckbox.addEventListener('change', () =>
+      update({ type: 'annual', value: annualCheckbox.checked }),
+    );
+
     function update(action) {
       state =
         action.type === 'restore'
@@ -111,7 +147,17 @@ async function main() {
 
     function render() {
       const view = visibleData(state, model);
-      const series = [...state.selectedSeries].map(renderer.lineStyle);
+      const series = [...state.selectedSeries]
+        .flatMap((code) =>
+          data.combined_ages
+            ? state.ageView === '65'
+              ? [`${code}@65`]
+              : state.ageView === '0'
+                ? [code]
+                : [code, `${code}@65`]
+            : [code],
+        )
+        .map(renderer.lineStyle);
       const grouped = window.d3.group(view.rows, (row) => row.series);
       const summary = new Map(
         series.map((item) => [
@@ -120,10 +166,13 @@ async function main() {
         ]),
       );
       controls.render(state, view);
+      for (const input of document.querySelectorAll('[name="age-view"]'))
+        input.checked = input.value === state.ageView;
+      annualCheckbox.checked = Boolean(state.showAnnual);
       document.getElementById('source').href =
         data.source_urls?.[state.sex] || data.source_url || '#';
       const heading = config.title;
-      const subtitle = `${config.subtitlePrefix}${state.sex === 'female' ? 'Women' : 'Men'} · ${view.plotStart}–${view.plotEnd}`;
+      const subtitle = `${data.combined_ages ? (state.ageView === '0' ? 'At birth · ' : state.ageView === '65' ? 'At age 65 · ' : config.subtitlePrefix) : config.subtitlePrefix}${state.sex === 'female' ? 'Women' : 'Men'} · ${view.plotStart}–${view.plotEnd}`;
       document.getElementById('chart-title').textContent = heading;
       document.getElementById('chart-subtitle').textContent = subtitle;
       document.title = `${heading}: ${subtitle} · Our Longevity in Data`;
@@ -131,7 +180,10 @@ async function main() {
       if (!view.available.length) {
         renderer.clear();
         status.hidden = false;
-        status.textContent = 'No observations available for this selection.';
+        status.textContent =
+          config.change && !state.showAnnual
+            ? 'No complete ten-year averages for this range. Enable Show annual changes to see individual years.'
+            : 'No observations available for this selection.';
         return;
       }
       renderer.draw({ state, view, series, grouped, summary });

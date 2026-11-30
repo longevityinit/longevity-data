@@ -19,13 +19,22 @@ export function createModel(data) {
     ),
   ].sort((a, b) => a[1].localeCompare(b[1]));
   const options = [
-    ...new Map(data.rows.filter((row) => row.value != null).map((row) => [row.series, row.entity])),
+    ...new Map(
+      data.rows
+        .filter((row) => row.value != null && !row.series.endsWith('@65'))
+        .map((row) => [row.series, row.entity]),
+    ),
   ].sort((a, b) => a[1].localeCompare(b[1]));
   return {
     data,
     countries,
     options,
-    names: new Map(data.rows.map((row) => [row.code, row.entity])),
+    names: new Map(
+      data.rows.flatMap((row) => [
+        [row.code, row.entity],
+        [row.series, row.entity],
+      ]),
+    ),
     countryCodes: new Set(countries.map(([code]) => code)),
     optionCodes: new Set(options.map(([code]) => code)),
     rowsBySex: new Map(
@@ -40,13 +49,22 @@ function normalizeSelection(codes, model) {
 
 export function hasUrlState(search) {
   const query = new URLSearchParams(search);
-  return ['sex', 'show', 'lines', 'country', 'start', 'end'].some((key) => query.has(key));
+  return ['sex', 'show', 'lines', 'country', 'start', 'end', 'annual', 'age'].some((key) =>
+    query.has(key),
+  );
 }
 
 function normalizeYears(state, model) {
   const years = model.rowsBySex
     .get(state.sex)
-    .filter((row) => state.selectedSeries.has(row.series) && row.value != null)
+    .filter(
+      (row) =>
+        state.selectedSeries.has(row.selection_series ?? row.series) &&
+        row.value != null &&
+        (!model.data.combined_ages ||
+          state.ageView === 'both' ||
+          row.age === Number(state.ageView)),
+    )
     .map((row) => row.year);
   if (!years.length) return state;
   let minimum = Math.min(...years);
@@ -84,7 +102,7 @@ export function parseState(search, model) {
         .flatMap((value) => value.split(','))
         .map((code) => (Object.hasOwn(URL_ALIASES, code) ? URL_ALIASES[code] : code))
     : [
-        ...DEFAULT_SERIES,
+        ...(model.data.measure === 'annual_change' ? BASELINE_SERIES : DEFAULT_SERIES),
         ...query
           .getAll('country')
           .flatMap((value) => value.split(','))
@@ -92,6 +110,11 @@ export function parseState(search, model) {
       ];
   return normalizeYears(
     {
+      ageView:
+        model.data.combined_ages && ['0', '65'].includes(query.get('age'))
+          ? query.get('age')
+          : 'both',
+      showAnnual: model.data.measure === 'annual_change' && query.get('annual') === '1',
       sex: ['m', 'male'].includes(query.get('sex')) ? 'male' : 'female',
       selectedSeries: normalizeSelection(codes, model),
       startYear,
@@ -103,6 +126,10 @@ export function parseState(search, model) {
 
 export function serializeState(state, href) {
   const url = new URL(href);
+  if (state.ageView && state.ageView !== 'both') url.searchParams.set('age', state.ageView);
+  else url.searchParams.delete('age');
+  if (state.showAnnual) url.searchParams.set('annual', '1');
+  else url.searchParams.delete('annual');
   url.searchParams.set('sex', state.sex === 'male' ? 'm' : 'f');
   url.searchParams.set(
     'show',
@@ -119,7 +146,10 @@ export function initialState({ search, embedded, saved, suggestedCountry }, mode
   const state = parseState(search, model);
   if (embedded || hasUrlState(search)) return state;
   state.selectedSeries = normalizeSelection(
-    saved ?? [...DEFAULT_SERIES, ...(suggestedCountry ? [suggestedCountry] : [])],
+    saved ?? [
+      ...(model.data.measure === 'annual_change' ? BASELINE_SERIES : DEFAULT_SERIES),
+      ...(suggestedCountry ? [suggestedCountry] : []),
+    ],
     model,
   );
   return normalizeYears(state, model);
@@ -130,6 +160,13 @@ export function updateState(state, action, model) {
   const next = { ...state, selectedSeries: new Set(state.selectedSeries) };
   const { start_year: minimum, end_year: maximum } = model.data;
   switch (action.type) {
+    case 'age':
+      next.ageView =
+        model.data.combined_ages && ['0', '65'].includes(action.value) ? action.value : 'both';
+      break;
+    case 'annual':
+      next.showAnnual = Boolean(action.value);
+      break;
     case 'sex':
       next.sex = action.sex === 'male' ? 'male' : 'female';
       break;
@@ -166,11 +203,18 @@ export function updateState(state, action, model) {
 }
 
 export function visibleData(state, model) {
-  const rows = model.rowsBySex.get(state.sex);
+  const rows = model.rowsBySex
+    .get(state.sex)
+    .filter(
+      (row) =>
+        !model.data.combined_ages || state.ageView === 'both' || row.age === Number(state.ageView),
+    );
   const available = rows.filter(
     (row) =>
-      state.selectedSeries.has(row.series) &&
-      row.value != null &&
+      state.selectedSeries.has(row.selection_series ?? row.series) &&
+      (model.data.measure === 'annual_change' && !state.showAnnual
+        ? row.smooth_value != null
+        : row.value != null) &&
       row.year >= state.startYear &&
       row.year <= state.endYear,
   );
@@ -182,7 +226,7 @@ export function visibleData(state, model) {
     plotStart = Math.max(state.startYear, plotStart - 1);
     plotEnd = Math.min(state.endYear, plotEnd + 1);
   }
-  return { rows, available, plotStart, plotEnd };
+  return { rows, available, plotStart, plotEnd, showAnnual: state.showAnnual };
 }
 
 export function tooltipEntries(entries, { pinned, pointerY, valueY, limit = 10 }) {
@@ -204,7 +248,8 @@ export function tooltipEntries(entries, { pinned, pointerY, valueY, limit = 10 }
 }
 
 export function isReference(item) {
-  return BASELINE_SERIES.includes(item.id) || /^p\d+$/.test(item.id);
+  const code = item.id.replace(/@65$/, '');
+  return BASELINE_SERIES.includes(code) || /^p\d+$/.test(code);
 }
 
 export function scheduleFrame(callback, requestFrame = requestAnimationFrame) {

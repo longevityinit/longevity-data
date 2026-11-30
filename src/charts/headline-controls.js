@@ -265,7 +265,12 @@ export function mountControls({ model, getState, update, onTableOpen }) {
     updateSelection();
     // Availability uses the full selected series, so zooming never traps the handles.
     const years = view.rows
-      .filter((row) => state.selectedSeries.has(row.series) && row.value != null)
+      .filter(
+        (row) =>
+          state.selectedSeries.has(row.selection_series ?? row.series) &&
+          row.value != null &&
+          (!data.combined_ages || state.ageView === 'both' || row.age === Number(state.ageView)),
+      )
       .map((row) => row.year);
     rangeStart = years.length ? Math.min(...years) : data.start_year;
     rangeEnd = years.length ? Math.max(...years) : data.end_year;

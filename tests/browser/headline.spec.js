@@ -30,6 +30,8 @@ test('selection, sex, clear, URL reload, and local persistence stay synchronized
 test('keyboard range editing, handle boundaries, reset and the lazy table', async ({ page }) => {
   await loaded(page);
   await expect(page.locator('#chart-title')).toHaveText('Life expectancy at birth');
+  await expect(page.locator('#chart .summary-line title')).toHaveCount(0);
+  await expect(page.locator('#chart .line-label title').first()).toContainText('Best practice');
   await expect(page.locator('#chart-subtitle')).toHaveText('Women · 1900–2023');
   await expect(page.locator('#values tr')).toHaveCount(0);
   const start = page.getByRole('textbox', { name: 'Start year entry' });
@@ -260,23 +262,16 @@ test('timeline bounds follow selected data and remain stable while zooming', asy
   await expect(page.locator('#start-year')).toHaveAttribute('min', '1850');
 });
 
-test('Best practice definition opens separately from year values', async ({ page }) => {
+test('Best practice definition appears above sources without a selector footer', async ({
+  page,
+}) => {
   await loaded(page);
-  const button = page.getByRole('button', { name: 'About Best practice' });
-  const popup = page.locator('#best-practice-info');
-  await expect(popup).toBeHidden();
-  await button.click();
-  await expect(popup).toBeVisible();
-  await expect(popup).toContainText('more than one million');
-  await expect(page.locator('#tooltip')).toBeHidden();
-  await page.keyboard.press('Escape');
-  await expect(popup).toBeHidden();
-  await button.focus();
-  await page.keyboard.press('Enter');
-  await expect(popup).toBeVisible();
-  await page.getByRole('heading', { level: 1 }).click();
-  await expect(popup).toBeHidden();
-  await expect(page.locator('.chart-note')).toHaveCount(0);
+  await expect(page.locator('#best-practice-note')).toContainText('more than one million');
+  await expect(page.getByRole('button', { name: 'About Best practice' })).toHaveCount(0);
+  await expect(page.locator('.picker-footer')).toHaveCount(0);
+  const note = await page.locator('#best-practice-note').boundingBox();
+  const source = await page.locator('.chart-source').boundingBox();
+  expect(note.y + note.height).toBeLessThanOrEqual(source.y);
   await page.getByRole('button', { name: 'View data', exact: true }).click();
   await expect(page.locator('#chart-data .coverage-note')).toHaveText(
     'Historical coverage is limited before 1950.',
@@ -291,4 +286,271 @@ test('wide stacked selector uses a compact single row of filters', async ({ page
   expect(boxes.every((box) => Math.abs(box.y - boxes[0].y) < 1)).toBe(true);
   const filters = await page.locator('.picker-filters').boundingBox();
   expect(filters.width).toBeLessThan(500);
+});
+
+test('change graph draws annual dots and smoothed lines, including negative changes', async ({
+  page,
+}) => {
+  await page.route('**/headline.json', async (route) => {
+    const rows = [];
+    for (const sex of ['female', 'male']) {
+      for (const [code, entity] of [
+        ['frontier', 'Best practice'],
+        ['OWID_WRL', 'World life expectancy'],
+        ['USA', 'United States'],
+      ]) {
+        for (let year = 2000; year <= 2023; year++) {
+          rows.push({
+            code,
+            series: code,
+            entity,
+            kind: code === 'USA' ? 'country' : 'summary',
+            sex,
+            age: 0,
+            year,
+            value: year % 2 ? -0.2 : 0.4,
+            annual_value: year % 2 ? -0.2 : 0.4,
+            smooth_value: year < 2009 ? null : 0.1,
+            winners: [],
+          });
+        }
+      }
+    }
+    await route.fulfill({
+      json: {
+        age: 0,
+        measure: 'annual_change',
+        start_year: 2000,
+        end_year: 2023,
+        rows,
+        source: 'Fixture',
+        sources: [],
+      },
+    });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('headline-countries', '[]');
+    localStorage.removeItem('headline-change-0-lines');
+  });
+  await loaded(page, '/');
+  await expect(page.getByRole('checkbox', { name: 'United States', exact: true })).toBeChecked();
+  await loaded(page, '/?sex=f&show=best,world&start=2000&end=2023&annual=1');
+  await expect(page.locator('#chart-title')).toHaveText('Change in life expectancy at birth');
+  await expect(page.locator('.annual-points circle')).toHaveCount(48);
+  await expect(page.locator('.summary-line')).toHaveCount(2);
+  const start = page.getByRole('textbox', { name: 'Start year entry' });
+  await start.fill('2010');
+  await start.press('Enter');
+  await expect(page.locator('.annual-points circle')).toHaveCount(28);
+  await page.getByRole('button', { name: 'View data', exact: true }).click();
+  await expect(page.locator('#values tr').first()).toContainText('-0.20 / 0.10');
+});
+
+for (const annual of [0.6, -0.6]) {
+  test(`annual-only labels and zero reference remain visible for ${annual} changes`, async ({
+    page,
+  }) => {
+    await page.route('**/headline.json', async (route) => {
+      const rows = ['frontier', 'OWID_WRL'].flatMap((code) =>
+        [1955, 1956].map((year) => ({
+          code,
+          series: code,
+          entity: code === 'frontier' ? 'Best practice' : 'World life expectancy',
+          kind: 'summary',
+          sex: 'female',
+          age: 0,
+          year,
+          value: annual,
+          annual_value: annual,
+          smooth_value: null,
+          winners: [],
+        })),
+      );
+      await route.fulfill({
+        json: {
+          age: 0,
+          measure: 'annual_change',
+          start_year: 1955,
+          end_year: 1956,
+          rows,
+          source: 'Fixture',
+          sources: [],
+        },
+      });
+    });
+    await loaded(page, '/?sex=f&show=best,world&start=1955&end=1956&annual=1');
+    await expect(page.locator('.annual-points circle')).toHaveCount(4);
+    await expect(page.locator('.line-label[data-series="OWID_WRL"]')).toBeVisible();
+    await expect(page.locator('.line-label[data-series="frontier"]')).toBeVisible();
+    const zero = await page.locator('.zero-reference').evaluate((line) => ({
+      y: Number(line.getAttribute('y1')),
+      height: line.ownerSVGElement.viewBox.baseVal.height,
+    }));
+    expect(zero.y).toBeGreaterThanOrEqual(24);
+    expect(zero.y).toBeLessThanOrEqual(zero.height - 35);
+  });
+}
+
+test('combined change graph pairs measures while selection and sex remain shared', async ({
+  page,
+}) => {
+  await page.route('**/headline.json', async (route) => {
+    const rows = [];
+    for (const sex of ['female', 'male']) {
+      for (const age of [0, 65]) {
+        for (const [code, entity] of [
+          ['frontier', 'Best practice'],
+          ['OWID_WRL', 'World life expectancy'],
+          ['USA', 'United States'],
+        ]) {
+          for (let year = 2000; year <= 2012; year++) {
+            rows.push({
+              code,
+              selection_series: code,
+              series: code + (age === 65 ? '@65' : ''),
+              entity,
+              kind: code === 'USA' ? 'country' : 'summary',
+              sex,
+              age,
+              year,
+              value: age === 65 ? 0.1 : 0.3,
+              annual_value: age === 65 ? 0.1 : 0.3,
+              smooth_value: year >= 2009 ? (age === 65 ? 0.1 : 0.3) : null,
+              winners: [],
+            });
+          }
+        }
+      }
+    }
+    await route.fulfill({
+      json: {
+        measure: 'annual_change',
+        combined_ages: true,
+        age: 0,
+        start_year: 2000,
+        end_year: 2012,
+        rows,
+        source: 'Fixture',
+        sources: [],
+      },
+    });
+  });
+  await loaded(page, '/?sex=f&show=best,world,USA');
+  await expect(page.locator('.annual-points circle')).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Show annual changes', exact: true }).check();
+  await expect(page.locator('.annual-points circle')).toHaveCount(78);
+  await expect(page).toHaveURL(/annual=1/);
+  await page.reload();
+  await expect(
+    page.getByRole('checkbox', { name: 'Show annual changes', exact: true }),
+  ).toBeChecked();
+  await page.getByRole('checkbox', { name: 'Show annual changes', exact: true }).uncheck();
+  await expect(page.locator('.annual-points circle')).toHaveCount(0);
+  await expect(page.locator('.summary-line')).toHaveCount(6);
+  await expect(page.getByRole('button', { name: 'About Best practice' })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'United States', exact: true })).toHaveCount(1);
+  await expect(page.locator('.summary-line[data-series="USA@65"]')).toHaveAttribute(
+    'stroke-dasharray',
+    '6 3',
+  );
+  await page.locator('.line-label[data-series="USA"] > text').hover();
+  await expect(page.locator('.summary-line[data-series="USA"]')).toHaveAttribute('opacity', '1');
+  await expect(page.locator('.summary-line[data-series="USA@65"]')).toHaveAttribute('opacity', '1');
+  await expect(page.locator('.summary-line[data-series="OWID_WRL"]')).toHaveAttribute(
+    'opacity',
+    '0.15',
+  );
+  await expect(page.locator('.summary-line[data-series="OWID_WRL@65"]')).toHaveAttribute(
+    'opacity',
+    '0.15',
+  );
+  await page.getByRole('heading', { level: 1 }).hover();
+  await expect(page.locator('.summary-line[data-series="OWID_WRL"]')).toHaveAttribute(
+    'opacity',
+    '1',
+  );
+  const birthColor = await page.locator('.summary-line[data-series="USA"]').getAttribute('stroke');
+  await expect(page.locator('.summary-line[data-series="USA@65"]')).toHaveAttribute(
+    'stroke',
+    birthColor,
+  );
+  await page.getByRole('radio', { name: 'At birth', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.summary-line')).toHaveCount(3);
+  await expect(page).toHaveURL(/age=0/);
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'At birth', exact: true })).toBeChecked();
+  await page.getByRole('button', { name: 'View data', exact: true }).click();
+  await expect(page.locator('#table-caption + thead')).not.toContainText('Age 65');
+  await page.keyboard.press('Escape');
+  await page.getByRole('radio', { name: 'At age 65', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.summary-line')).toHaveCount(3);
+  await expect(page).toHaveURL(/age=65/);
+  await page.getByRole('radio', { name: 'Both', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.summary-line')).toHaveCount(6);
+  await page.getByRole('radio', { name: 'Men', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.summary-line')).toHaveCount(6);
+  await page.getByRole('button', { name: 'Clear selection', exact: true }).click();
+  await expect(page.locator('.summary-line')).toHaveCount(4);
+  await page.getByRole('button', { name: 'View data', exact: true }).click();
+  await expect(page.locator('#chart-data')).toContainText('World · Age 65');
+});
+
+test('touching endpoint labels toggles highlighting without pinning year values', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await loaded(page, '/?sex=f&show=best,world&start=1950&end=2023');
+  const label = page.locator('.line-label[data-series="frontier"] > text');
+  await label.tap();
+  await expect(page.locator('.summary-line[data-series="OWID_WRL"]')).toHaveAttribute(
+    'opacity',
+    '0.15',
+  );
+  await expect(page.locator('#tooltip')).toBeHidden();
+  await label.tap();
+  await expect(page.locator('.summary-line[data-series="OWID_WRL"]')).toHaveAttribute(
+    'opacity',
+    '1',
+  );
+  await label.tap();
+  await page.getByRole('heading', { level: 1 }).tap();
+  await expect(page.locator('.summary-line[data-series="OWID_WRL"]')).toHaveAttribute(
+    'opacity',
+    '1',
+  );
+  await context.close();
+});
+
+test('expanded graph is larger and preserves selection and timeframe', async ({ page }) => {
+  await loaded(page, '/?sex=f&show=best,world&start=1950&end=2023');
+  async function expectCenteredIcon() {
+    const button = await page.locator('#expand-chart').boundingBox();
+    const icon = await page.locator('#expand-chart svg:visible').boundingBox();
+    expect(Math.abs(icon.x + icon.width / 2 - button.x - button.width / 2)).toBeLessThan(1);
+    expect(Math.abs(icon.y + icon.height / 2 - button.y - button.height / 2)).toBeLessThan(1);
+  }
+  await expectCenteredIcon();
+  const original = await page.locator('#chart').boundingBox();
+  const url = page.url();
+  await page.getByRole('button', { name: 'Expand graph', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Expanded graph', exact: true })).toBeVisible();
+  await expectCenteredIcon();
+  await expect
+    .poll(async () => (await page.locator('#chart').boundingBox()).width)
+    .toBeGreaterThan(original.width);
+  await expect(page).toHaveURL(url);
+  await expect(page.locator('#start-year')).toHaveValue('1950');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Expanded graph', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Expand graph', exact: true })).toBeFocused();
+  await expect(page).toHaveURL(url);
 });

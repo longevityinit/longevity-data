@@ -50,8 +50,11 @@ class HeadlineBuildTests(unittest.TestCase):
                 html = (age_chart / 'index.html').read_text(encoding='utf-8')
                 self.assertIn('Remaining life expectancy at age 65', html)
                 self.assertIn('65 or older', html)
-                self.assertLess(html.index('id="methodology"'), html.index('</dialog>'))
-                self.assertLess(html.index('Sources and credits'), html.index('</dialog>'))
+                data_dialog_start = html.index('<dialog id="chart-data"')
+                data_dialog_end = html.index('</dialog>', data_dialog_start)
+                self.assertLess(data_dialog_start, html.index('id="methodology"'))
+                self.assertLess(html.index('id="methodology"'), data_dialog_end)
+                self.assertLess(html.index('Sources and credits'), data_dialog_end)
                 self.assertNotIn('age 65 is not', html)
             directory = root / 'output/charts/headline-life-expectancy'
             manifest = directory / 'publish.json'

@@ -297,3 +297,17 @@ still builds the birth chart. No upload is performed by these commands. The
 age-65 chart has its own publication manifest at
 `output/charts/headline-life-expectancy-age-65/publish.json`; the existing explicit
 publication command and committed-provenance requirements apply to it too.
+
+## Life-expectancy change previews
+
+After building the corresponding headline indicators, build the change pages with:
+
+```sh
+.venv/bin/python src/pipeline/charts/change.py
+.venv/bin/python src/pipeline/charts/change.py --age 65
+```
+
+Serve `output/charts` as above, then open `/life-expectancy-change/`.
+Both measures are shown together. The earlier `--age 65` preview path also builds
+the combined chart so existing local links continue to work. These previews are not yet part of the Pages release.
+See [change graph](change-graph.md) for the calculations.

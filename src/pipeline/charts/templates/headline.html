@@ -19,6 +19,17 @@
           <label><input type="radio" name="sex" value="female" checked /><span>Women</span></label>
           <label><input type="radio" name="sex" value="male" /><span>Men</span></label>
         </fieldset>
+        <fieldset id="age-control" class="sex-selector" hidden>
+          <legend class="visually-hidden">Age measure</legend>
+          <label
+            ><input type="radio" name="age-view" value="both" checked /><span>Both</span></label
+          >
+          <label><input type="radio" name="age-view" value="0" /><span>At birth</span></label>
+          <label><input type="radio" name="age-view" value="65" /><span>At age 65</span></label>
+        </fieldset>
+        <label id="annual-control" class="chart-note" hidden
+          ><input id="show-annual" type="checkbox" /> Show annual changes</label
+        >
       </div>
       <div class="chart-workspace">
         <details id="country-picker" open>
@@ -57,12 +68,25 @@
             <div id="country-list" role="group" aria-label="Available lines"></div>
             <p id="country-empty" hidden>No matching lines. Try another search or filter.</p>
           </div>
-          <div class="picker-footer">
-            <p class="picker-selected-note">Best practice and World are always shown.</p>
-          </div>
         </details>
         <div class="chart-main">
           <p id="status" role="status" aria-live="polite">Loading life-expectancy data…</p>
+          <div class="chart-expand-controls">
+            <button
+              type="button"
+              id="expand-chart"
+              aria-label="Expand graph"
+              aria-haspopup="dialog"
+              aria-controls="expanded-chart"
+              title="Expand graph"
+            >
+              <svg class="expand-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M7 3H3v4M13 3h4v4M3 13v4h4M17 13v4h-4" /></svg
+              ><svg class="collapse-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="m5 5 10 10M15 5 5 15" />
+              </svg>
+            </button>
+          </div>
           <div class="chart-layout">
             <div id="chart"></div>
             <div class="year-range" role="group" aria-label="Displayed year range">
@@ -116,6 +140,11 @@
               >
             </div>
           </div>
+          <p class="chart-note" id="best-practice-note">
+            Best practice: highest life expectancy among countries and territories with more than
+            one million people. Shown from 1850 when at least two eligible locations have data. Best
+            practice and World are always shown.
+          </p>
           <footer class="chart-footer">
             <p class="chart-source">
               Source:
@@ -154,11 +183,7 @@
           </footer>
         </div>
       </div>
-
-      <div id="best-practice-info" popover>
-        Highest life expectancy among countries and territories with more than one million people.
-        Shown from 1850, where at least two eligible locations have data.
-      </div>
+      <dialog id="expanded-chart" aria-label="Expanded graph"></dialog>
       <dialog id="chart-data" class="data-dialog" aria-labelledby="data-dialog-title">
         <div class="dialog-heading">
           <h2 id="data-dialog-title">Data and methodology</h2>
