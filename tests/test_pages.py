@@ -120,6 +120,26 @@ class PagesTests(unittest.TestCase):
         self.assertIn(f'href="{chart.name}/"', (destination / 'index.html').read_text())
         self.assertEqual((destination / chart.name / 'index.html').read_bytes(), assets['index.html'])
 
+    def test_change_page_keeps_change_methodology_when_rebuilt(self):
+        chart = self.chart.parent / 'life-expectancy-change'
+        chart.mkdir()
+        assets = pages.render_change_assets({name: source.read_bytes()
+                                             for name, source in pages.source_assets(self.root).items()})
+        for name in assets:
+            (chart / name).write_text('stale', encoding='utf-8')
+        (chart / 'headline.json').write_text(json.dumps({
+            'measure': 'annual_change', 'combined_ages': True,
+            'code_revision': self.commit, 'code_dirty': False}), encoding='utf-8')
+        manifest = chart / 'publish.json'
+        write_manifest({path: path.relative_to(self.root / 'output').as_posix()
+                        for path in chart.iterdir()}, manifest, kind='chart', dependencies=[self.dependency])
+        archive = pages.build([self.manifest, manifest], self.root)
+        destination = self.root / 'change-site'
+        pages.unpack(archive, destination, self.commit)
+        self.assertEqual((destination / chart.name / 'index.html').read_bytes(), assets['index.html'])
+        self.assertIn('ten consecutive annual changes', assets['index.html'].decode())
+        self.assertIn('href="life-expectancy-change/"', (destination / 'index.html').read_text())
+
     def test_changed_asset_is_rejected_before_replacing_site(self):
         pages.build([self.manifest], self.root)
         previous = (self.root / 'output/pages/release.json').read_bytes()
