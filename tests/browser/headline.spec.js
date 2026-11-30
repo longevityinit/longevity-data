@@ -69,7 +69,13 @@ test('missing tooltip rows stay omitted, pinning and Escape work, endpoints are 
 }) => {
   await loaded(page);
   const svg = page.locator('#chart > svg');
-  const box = await svg.boundingBox();
+  let box;
+  await expect
+    .poll(async () => {
+      box = await svg.boundingBox();
+      return box?.width ?? 0;
+    })
+    .toBeGreaterThan(0);
   const plotWidth = box.width - 64 - 175;
   const x = box.x + 64 + (plotWidth * 4) / 123;
   const y = box.y + 120;
@@ -453,7 +459,7 @@ test('combined change graph pairs measures while selection and sex remain shared
     'stroke-dasharray',
     '6 3',
   );
-  await page.locator('.line-label[data-series="USA"] > text').hover();
+  await page.locator('.line-label[data-series="USA"] > text > tspan').first().hover();
   await expect(page.locator('.summary-line[data-series="USA"]')).toHaveAttribute('opacity', '1');
   await expect(page.locator('.summary-line[data-series="USA@65"]')).toHaveAttribute('opacity', '1');
   await expect(page.locator('.summary-line[data-series="OWID_WRL"]')).toHaveAttribute(
@@ -517,7 +523,7 @@ test('touching endpoint labels toggles highlighting without pinning year values'
   });
   const page = await context.newPage();
   await loaded(page, '/?sex=f&show=best,world&start=1950&end=2023');
-  const label = page.locator('.line-label[data-series="frontier"] > text');
+  const label = page.locator('.line-label[data-series="frontier"] > text > tspan').first();
   await label.tap();
   await expect(page.locator('.summary-line[data-series="OWID_WRL"]')).toHaveAttribute(
     'opacity',

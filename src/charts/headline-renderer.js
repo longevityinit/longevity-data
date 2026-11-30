@@ -541,16 +541,17 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
               interaction.hoveredSeries = null;
               updateHighlight();
             })
-            .on('click', (event, item) => {
-              event.stopPropagation();
-              if (event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents) {
+            .on('pointerup', (event, item) => {
+              if (event.pointerType === 'touch') {
+                event.stopPropagation();
                 interaction.tappedSeries = sameLocation(interaction.tappedSeries, item.id)
                   ? null
                   : item.id;
                 interaction.hoveredSeries = null;
                 updateHighlight();
               }
-            });
+            })
+            .on('click', (event) => event.stopPropagation());
           return group;
         });
       labels.attr('data-series', (item) => item.id).attr('aria-label', (item) => item.name);
@@ -575,6 +576,10 @@ export function createRenderer({ d3, container, model, config = chartConfig(mode
         .attr('fill', (item) => item.color)
         .each(function (item) {
           const text = d3.select(this);
+          // Keep hovered SVG nodes attached so WebKit can deliver pointerleave.
+          const content = JSON.stringify([item.lines, item.name, item.last.value, item.last.year]);
+          if (text.attr('data-content') === content) return;
+          text.attr('data-content', content);
           text.selectAll('*').remove();
           item.lines.forEach((line, i) =>
             text
