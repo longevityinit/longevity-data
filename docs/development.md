@@ -240,6 +240,18 @@ access bucket credentials. The server command uses `python` from your active
 virtual environment; set `PYTHON` to an interpreter path if needed. Linux CI may
 need `npx playwright install --with-deps chromium` for browser system libraries.
 
+To run the same suite in WebKit (useful for Safari compatibility checks):
+
+```sh
+npx playwright install webkit
+npm run test:browser -- --browser=webkit --workers=1
+```
+
+On supported Linux systems, `npx playwright install --with-deps webkit` also
+installs its system libraries. Playwright WebKit is not the Safari application;
+checks on macOS Safari and a physical iPhone remain useful for release testing.
+The default browser command and CI continue to use Chromium.
+
 Run `npm run format` after editing the headline JavaScript or CSS. New modules
 and CSS must be included in the chart builder's asset list and publication
 manifest. Browser dependencies are development-only; the published page loads
@@ -297,3 +309,17 @@ still builds the birth chart. No upload is performed by these commands. The
 age-65 chart has its own publication manifest at
 `output/charts/headline-life-expectancy-age-65/publish.json`; the existing explicit
 publication command and committed-provenance requirements apply to it too.
+
+## Life-expectancy change previews
+
+After building the corresponding headline indicators, build the change pages with:
+
+```sh
+.venv/bin/python src/pipeline/charts/change.py
+.venv/bin/python src/pipeline/charts/change.py --age 65
+```
+
+Serve `output/charts` as above, then open `/life-expectancy-change/`.
+Both measures are shown together. The earlier `--age 65` preview path also builds
+the combined chart so existing local links continue to work. These previews are not yet part of the Pages release.
+See [change graph](change-graph.md) for the calculations.

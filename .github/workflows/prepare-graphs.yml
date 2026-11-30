@@ -46,6 +46,8 @@ jobs:
             python src/pipeline/indicators/age65.py
             python src/pipeline/charts/headline.py --age 65
             manifests+=(--manifest output/charts/headline-life-expectancy-age-65/publish.json)
+            python src/pipeline/charts/change.py
+            manifests+=(--manifest output/charts/life-expectancy-change/publish.json)
           fi
           python src/pipeline/pages.py build "${manifests[@]}"
       - uses: actions/upload-artifact@v4

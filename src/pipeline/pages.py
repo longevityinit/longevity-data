@@ -10,11 +10,13 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from charts.headline import source_assets, render_assets
+from charts.change import render_change_assets
 from utils.provenance import git_file, require_committed_provenance
 from utils.publication import checksum, validate_manifest, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
 TITLES = {
+    'life-expectancy-change': ('Change in life expectancy', 'Annual changes and ten-year means, at birth and age 65.'),
     'headline-life-expectancy-age-65': ('Life expectancy at age 65', 'Remaining years of life, by country and sex.'),
     'headline-life-expectancy': ('Life expectancy at birth', 'Compare countries, best practice, and population-weighted percentiles.'),
 }
@@ -76,7 +78,8 @@ def build(manifests: list[Path], root: Path = ROOT, *, candidate: bool = False) 
             if source.read_bytes() != committed:
                 raise ValueError(f'Chart source differs from release commit: {relative}')
             sources[name] = committed
-        for name, content in render_assets(sources, age).items():
+        assets = render_change_assets(sources) if slug == 'life-expectancy-change' else render_assets(sources, age)
+        for name, content in assets.items():
             destination = slug + '/' + name
             if destination not in files:
                 raise ValueError(f'Chart manifest is missing presentation asset: {destination}')

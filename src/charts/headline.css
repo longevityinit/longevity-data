@@ -306,13 +306,7 @@ h1 {
   padding: 10px 0;
   font-size: 12px;
 }
-.picker-footer {
-  margin: 0;
-  padding: 8px 16px;
-  border-top: 1px solid #e5e9ed;
-  background: var(--surface);
-  font-size: 11px;
-}
+
 .picker-clear-selection {
   display: flex;
   align-items: center;
@@ -367,8 +361,7 @@ h1 {
     min-height: 0;
   }
   #country-picker .picker-search,
-  #country-picker .picker-filters,
-  #country-picker .picker-footer {
+  #country-picker .picker-filters {
     flex-shrink: 0;
   }
   #country-picker #country-list {
@@ -855,6 +848,10 @@ body:has(.data-dialog[open]) {
   font-size: 12px;
   color: var(--secondary-text);
 }
+.chart-note + .chart-footer {
+  margin-top: 8px;
+  padding-top: 0;
+}
 .chart-source {
   flex: 1 1 260px;
   margin: 0;
@@ -922,48 +919,6 @@ thead {
   color: var(--secondary-text);
 }
 
-.best-practice-info-button {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  color: #718493;
-  background: transparent;
-  cursor: pointer;
-}
-.best-practice-info-button svg {
-  display: block;
-  width: 17px;
-  height: 17px;
-}
-.best-practice-info-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.best-practice-info-button:hover,
-.best-practice-info-button:focus-visible {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--control-hover);
-}
-#best-practice-info {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  width: min(288px, calc(100vw - 24px));
-  padding: 14px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
-  background: white;
-  color: var(--text);
-  box-shadow: 0 4px 16px #0000001a;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
 #country-picker {
   container-type: inline-size;
 }
@@ -1029,4 +984,84 @@ thead {
 .download-dialog .dialog-description {
   margin-top: 0;
   padding-right: 36px;
+}
+
+#annual-control {
+  align-self: center;
+  margin: 0 0 0 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+#show-annual {
+  accent-color: var(--accent);
+  vertical-align: middle;
+  margin-right: 5px;
+}
+
+.picker-filters:has(> button:nth-child(4):last-child) > button {
+  grid-column: span 3;
+}
+.sex-selector[hidden] {
+  display: none;
+}
+
+.chart-expand-controls {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -20px;
+}
+#expand-chart {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--secondary-text);
+  font-size: 22px;
+  cursor: pointer;
+}
+#expand-chart:hover,
+#expand-chart:focus-visible {
+  background: var(--control-hover);
+  color: var(--accent);
+}
+#expanded-chart {
+  width: calc(100vw - 32px);
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+#expanded-chart::backdrop {
+  background: #172c46aa;
+}
+#expanded-chart .chart-main {
+  width: 100%;
+  border: 0;
+  padding: 0;
+}
+
+#expand-chart svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#expand-chart .collapse-icon,
+#expand-chart.is-expanded .expand-icon {
+  display: none;
+}
+#expand-chart.is-expanded .collapse-icon {
+  display: block;
 }
